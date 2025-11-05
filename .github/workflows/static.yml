@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>3D 쌓기나무 (v7.3: 저장 버그 수정)</title> <style>
+        /* (스타일은 v7.2와 동일) */
+        body { margin: 0; }
+        canvas { display: block; }
+        .controls-panel {
+            position: absolute; top: 10px;
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 5px; padding: 5px;
+            display: flex;
+            flex-direction: column;
+            max-width: 200px;
+        }
+        #build-controls { left: 10px; }
+        #transform-controls { right: 10px; }
+        .controls-group {
+            border-bottom: 1px solid #777;
+            margin-bottom: 5px;
+            padding-bottom: 5px;
+        }
+        .controls-group:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .controls-group h4 {
+            color: white; margin: 0 0 5px 5px;
+            font-size: 14px; font-family: sans-serif;
+        }
+        .controls-panel button {
+            padding: 8px 12px; font-size: 14px; border: none;
+            cursor: pointer; background: #555; color: white;
+            margin: 2px; border-radius: 3px;
+            width: calc(100% - 4px);
+            min-width: unset;
+            text-align: left;
+        }
+        .controls-panel button.selected { background: #007bff; }
+        .controls-panel button:hover:not(.selected) { background: #777; }
+        .controls-panel label.button-label {
+            padding: 8px 12px; font-size: 14px; border: none;
+            cursor: pointer; background: #555; color: white;
+            margin: 2px; border-radius: 3px;
+            width: calc(100% - 4px);
+            min-width: unset;
+            text-align: left;
+            box-sizing: border-box;
+            display: inline-block;
+        }
+        .controls-panel label.button-label:hover {
+            background: #777;
+        }
+        #transform-controls { display: none; }
+        .toggle-btn {
+            background: #333; border-bottom: 1px solid #777;
+            margin-bottom: 5px; text-align: center;
+        }
+        .toggle-btn:hover { background: #555; }
+        .input-group {
+            display: flex;
+            align-items: center;
+            margin: 4px 2px;
+            padding: 4px;
+        }
+        .input-group label {
+            color: white; font-size: 14px;
+            font-family: sans-serif; margin-right: 5px;
+            flex-shrink: 0;
+        }
+        .input-group input {
+            width: 100%;
+            padding: 4px;
+            background: #333; color: white;
+            border: 1px solid #777;
+            border-radius: 3px;
+        }
+        .input-group input[type="color"] {
+            padding: 0; min-height: 25px;
+        }
+        #deselectBtn { background: #8c3a3a; font-weight: bold; }
+        #deselectBtn:hover { background: #a84444; }
+        .grid-2col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+        }
+    </style>
+</head>
+<body>
+    <div id="build-controls" class="controls-panel">
+        <button id="toggleBuildUiBtn" class="toggle-btn">[ - ] UI 접기 (U)</button>
+        <div class="controls-group" data-toggle-group="build">
+            <h4>도형 (클릭하여 쌓기)</h4>
+            <button id="buildCubeBtn" class="selected">큐브 쌓기 (B)</button>
+            <button id="buildSphereBtn">구 쌓기 (S)</button>
+            <button id="buildCylinderBtn">원기둥 쌓기 (C)</button>
+            <button id="buildConeBtn">원뿔 쌓기 (O)</button>
+            <button id="buildTorusBtn">토러스 쌓기 (T)</button>
+            <button id="buildOctaBtn">팔면체 쌓기 (H)</button>
+        </div>
+        <div class="controls-group" data-toggle-group="build">
+            <h4>도구 (클릭하여 사용)</h4>
+            <button id="selectBtn">선택 (X)</button>
+            <button id="deleteBtn">블록 지우기 (D)</button>
+        </div>
+        <div class="controls-group" data-toggle-group="build">
+            <h4>파일</h4>
+            <button id="saveBtn">장면 저장 (JSON)</button>
+            <label for="fileInput" class="button-label">장면 불러오기 (JSON)</label>
+            <input type="file" id="fileInput" accept=".json" style="display: none;">
+        </div>
+    </div>
+    <div id="transform-controls" class="controls-panel">
+        <button id="toggleTransformUiBtn" class="toggle-btn">[ - ] 변형 UI 접기 (I)</button>
+        <div class="controls-group" data-toggle-group="transform">
+            <h4>클립보드</h4>
+            <div class="grid-2col">
+                <button id="copyBtn">복사 (Ctrl+C)</button>
+                <button id="pasteBtn">붙여넣기 (Ctrl+V)</button>
+            </div>
+        </div>
+         <div class="controls-group" data-toggle-group="transform">
+            <h4>색상</h4>
+            <div class="input-group">
+                <label for="colorInput">색상:</label>
+                <input type="color" id="colorInput" value="#ffffff">
+            </div>
+            <button id="resetColorBtn">재질 초기화 (나무)</button>
+        </div>
+        <div class="controls-group" data-toggle-group="transform">
+            <h4>이동 (Nudge)</h4>
+            <div class="grid-2col">
+                <button id="moveXMinusBtn">X- (←)</button>
+                <button id="moveXPlusBtn">X+ (→)</button>
+                <button id="moveZMinusBtn">Z- (↑)</button>
+                <button id="moveZPlusBtn">Z+ (↓)</button>
+                <button id="moveYMinusBtn">Y- (PgDn)</button>
+                <button id="moveYPlusBtn">Y+ (PgUp)</button>
+            </div>
+        </div>
+        <div class="controls-group" data-toggle-group="transform">
+            <h4>회전</h4>
+            <div class="input-group">
+                <label for="rotateAngleInput">각도(°):</label>
+                <input type="number" id="rotateAngleInput" value="45" step="15">
+            </div>
+            <button id="rotateYBtn">Y축 (R)</button>
+            <button id="rotateXBtn">X축 (Shift+R)</button>
+            <button id="rotateZBtn">Z축 (Ctrl+R)</button>
+        </div>
+        <div class="controls-group" data-toggle-group="transform">
+            <h4>모양</h4>
+            <button id="segmentsMinusBtn">N각형 -1 (Q)</button>
+            <button id="segmentsPlusBtn">N각형 +1 (W)</button>
+        </div>
+        <div class="controls-group" data-toggle-group="transform">
+             <button id="deselectBtn">선택 해제 (Esc)</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/[email protected]/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://unpkg.com/[email protected]/examples/js/helpers/BoxHelper.js"></script>
+
+    <script>
+        // (1 ~ 3번 항목은 v7.2와 동일)
+        // 1. 3D 설정
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB); 
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(10, 10, 10);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio( Math.min(window.devicePixelRatio, 2) );
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.0); 
+        dirLight.position.set(10, 20, 5);
+        scene.add(dirLight);
+
+        // 2. 마우스 컨트롤
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        
+        // 3. 바닥/그리드
+        const gridHelper = new THREE.GridHelper(50, 50);
+        scene.add(gridHelper);
+        const floorPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(50, 50),
+            new THREE.MeshStandardMaterial({ visible: false })
+        );
+        floorPlane.rotation.x = -Math.PI / 2;
+        scene.add(floorPlane);
+
+        // 4. 모드 및 상태 관리 (★ v7.2에서 끊겼던 부분 복구 ★)
+        let buildMode = 'cube';
+        let selectedObjects = []; 
+        let selectionHelpers = new Map(); 
+        let clipboard = []; 
+        const moveAmount = 0.5;
+        const buildControlsDiv = document.getElementById('build-controls');
+        const transformControlsDiv = document.getElementById('transform-controls');
+        const buildCubeBtn = document.getElementById('buildCubeBtn');
+        const buildSphereBtn = document.getElementById('buildSphereBtn');
+        const buildCylinderBtn = document.getElementById('buildCylinderBtn');
+        const buildConeBtn = document.getElementById('buildConeBtn');
+        const buildTorusBtn = document.getElementById('buildTorusBtn');
+        const buildOctaBtn = document.getElementById('buildOctaBtn');
+        const selectBtn = document.getElementById('selectBtn');
+        const deleteBtn = document.getElementById('deleteBtn');
+        const saveBtn = document.getElementById('saveBtn');
+        const fileInput = document.getElementById('fileInput');
+        const rotateYBtn = document.getElementById('rotateYBtn');
+        const rotateXBtn = document.getElementById('rotateXBtn');
+        const rotateZBtn = document.getElementById('rotateZBtn');
+        const segmentsMinusBtn = document.getElementById('segmentsMinusBtn');
+        const segmentsPlusBtn = document.getElementById('segmentsPlusBtn');
+        const rotateAngleInput = document.getElementById('rotateAngleInput');
+        const deselectBtn = document.getElementById('deselectBtn'); // ★ 끊겼던 부분
+        const copyBtn = document.getElementById('copyBtn');
+        const pasteBtn = document.getElementById('pasteBtn');
+        const colorInput = document.getElementById('colorInput');
+        const resetColorBtn = document.getElementById('resetColorBtn');
+        const moveXMinusBtn = document.getElementById('moveXMinusBtn');
+        const moveXPlusBtn = document.getElementById('moveXPlusBtn');
+        const moveYMinusBtn = document.getElementById('moveYMinusBtn');
+        const moveYPlusBtn = document.getElementById('moveYPlusBtn');
+        const moveZMinusBtn = document.getElementById('moveZMinusBtn');
+        const moveZPlusBtn = document.getElementById('moveZPlusBtn');
+        const toggleBuildUiBtn = document.getElementById('toggleBuildUiBtn');
+        const toggleTransformUiBtn = document.getElementById('toggleTransformUiBtn');
+        const buildControlGroups = document.querySelectorAll('[data-toggle-group="build"]');
+        const transformControlGroups = document.querySelectorAll('[data-toggle-group="transform"]');
+        let isBuildUiVisible = true;
+        let isTransformUiVisible = true;
+        const allModeButtons = [buildCubeBtn, buildSphereBtn, buildCylinderBtn, buildConeBtn, buildTorusBtn, buildOctaBtn, selectBtn, deleteBtn];
+
+        function setBuildMode(mode, clickedButton) {
+            buildMode = mode;
+            allModeButtons.forEach(btn => btn.classList.remove('selected'));
+            clickedButton.classList.add('selected');
+            if (buildMode !== 'select') clearSelection();
+        }
+        
+        buildCubeBtn.addEventListener('click', () => setBuildMode('cube', buildCubeBtn));
+        buildSphereBtn.addEventListener('click', () => setBuildMode('sphere', buildSphereBtn));
+        buildCylinderBtn.addEventListener('click', () => setBuildMode('cylinder', buildCylinderBtn));
+        buildConeBtn.addEventListener('click', () => setBuildMode('cone', buildConeBtn));
+        buildTorusBtn.addEventListener('click', () => setBuildMode('torus', buildTorusBtn));
+        buildOctaBtn.addEventListener('click', () => setBuildMode('octahedron', buildOctaBtn));
+        selectBtn.addEventListener('click', () => setBuildMode('select', selectBtn));
+        deleteBtn.addEventListener('click', () => setBuildMode('delete', deleteBtn));
+        toggleBuildUiBtn.addEventListener('click', () => {
+            isBuildUiVisible = !isBuildUiVisible;
+            buildControlGroups.forEach(group => group.style.display = isBuildUiVisible ? 'block' : 'none');
+            toggleBuildUiBtn.textContent = isBuildUiVisible ? '[ - ] UI 접기 (U)' : '[ + ] UI 펴기 (U)';
+        });
+        toggleTransformUiBtn.addEventListener('click', () => {
+            isTransformUiVisible = !isTransformUiVisible;
+            transformControlGroups.forEach(group => group.style.display = isTransformUiVisible ? 'block' : 'none');
+            toggleTransformUiBtn.textContent = isTransformUiVisible ? '[ - ] 변형 UI 접기 (I)' : '[ + ] 변형 UI 펴기 (I)';
+        });
+        deselectBtn.addEventListener('click', clearSelection);
+
+        // (5 ~ 7 항목은 v7.2와 동일)
+        // 5. 쌓기나무 로직
+        const blocks = []; 
+        const blockSize = 1;
+        const defaultRadialSegments = 32; 
+        const geometryMap = {
+            'cube': () => new THREE.BoxGeometry(blockSize, blockSize, blockSize),
+            'sphere': () => new THREE.SphereGeometry(blockSize / 2, 32, 16),
+            'cylinder': () => new THREE.CylinderGeometry(blockSize / 2, blockSize / 2, blockSize, defaultRadialSegments),
+            'cone': () => new THREE.ConeGeometry(blockSize / 2, blockSize, defaultRadialSegments),
+            'torus': () => new THREE.TorusGeometry(blockSize / 2 * 0.8, blockSize / 2 * 0.3, 16, 100),
+            'octahedron': () => new THREE.OctahedronGeometry(blockSize / 2)
+        };
+        const textureLoader = new THREE.TextureLoader();
+        const woodTexture = textureLoader.load(
+            'https://threejs.org/examples/textures/hardwood2_diffuse.jpg'
+        );
+        woodTexture.wrapS = THREE.RepeatWrapping;
+        woodTexture.wrapT = THREE.RepeatWrapping;
+        const blockMaterial = new THREE.MeshStandardMaterial({ 
+            map: woodTexture,
+            roughness: 0.8,
+            metalness: 0.1
+        });
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        // 6. '클릭' vs '드래그' 구분
+        let mouseDrag = false;
+        let mouseDownPos = new THREE.Vector2();
+        renderer.domElement.addEventListener('pointerdown', (e) => { mouseDrag = false; mouseDownPos.set(e.clientX, e.clientY); });
+        renderer.domElement.addEventListener('pointermove', (e) => { if (mouseDownPos.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) > 5) mouseDrag = true; });
+        renderer.domElement.addEventListener('pointerup', (e) => {
+            if (mouseDrag) return; 
+            if (e.target.tagName !== 'CANVAS') return;
+            handleBuildClick(e);
+        });
+
+        // 7-1. 선택 해제 헬퍼 함수
+        function clearSelection() {
+            for (const helper of selectionHelpers.values()) {
+                scene.remove(helper);
+                helper.geometry.dispose(); 
+                helper.material.dispose();
+            }
+            selectionHelpers.clear();
+            selectedObjects = [];
+            transformControlsDiv.style.display = 'none';
+        }
+
+        // 7-2. 다중 선택 함수
+        function selectObject(object) {
+            if (selectionHelpers.has(object)) return; 
+            selectedObjects.push(object);
+            const helper = new THREE.BoxHelper(object, 0xffff00); 
+            selectionHelpers.set(object, helper);
+            scene.add(helper);
+            transformControlsDiv.style.display = 'block';
+            transformControlGroups.forEach(group => group.style.display = isTransformUiVisible ? 'block' : 'none');
+        }
+        function deselectObject(object) {
+            if (!selectionHelpers.has(object)) return;
+            const helper = selectionHelpers.get(object);
+            scene.remove(helper);
+            helper.geometry.dispose();
+            helper.material.dispose();
+            selectionHelpers.delete(object);
+            selectedObjects.splice(selectedObjects.indexOf(object), 1);
+            if (selectedObjects.length === 0) {
+                transformControlsDiv.style.display = 'none';
+            }
+        }
+
+        // 7-3. 클릭 처리 함수
+        function handleBuildClick(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1; 
+            raycaster.setFromCamera(mouse, camera);
+            if (buildMode === 'delete') {
+                const intersects = raycaster.intersectObjects(blocks);
+                if (intersects.length > 0) {
+                    const clickedBlock = intersects[0].object;
+                    deselectObject(clickedBlock); 
+                    scene.remove(clickedBlock);
+                    blocks.splice(blocks.indexOf(clickedBlock), 1);
+                    clickedBlock.geometry.dispose(); 
+                    if (clickedBlock.material !== blockMaterial) {
+                        clickedBlock.material.dispose();
+                    }
+                }
+            } 
+            else if (buildMode === 'select') {
+                const intersects = raycaster.intersectObjects(blocks);
+                if (intersects.length > 0) {
+                    const clickedBlock = intersects[0].object;
+                    const isShift = event.shiftKey;
+                    if (isShift) {
+                        if (selectionHelpers.has(clickedBlock)) deselectObject(clickedBlock);
+                        else selectObject(clickedBlock);
+                    } else {
+                        clearSelection();
+                        selectObject(clickedBlock);
+                    }
+                } else {
+                    if (!event.shiftKey) clearSelection();
+                }
+            } 
+            else { 
+                const checkList = [floorPlane, ...blocks];
+                const intersects = raycaster.intersectObjects(checkList);
+                if (intersects.length > 0) {
+                    const intersect = intersects[0];
+                    const newPos = new THREE.Vector3();
+                    newPos.copy(intersect.point).add(intersect.face.normal.clone().multiplyScalar(blockSize / 2));
+                    newPos.divideScalar(blockSize).floor().multiplyScalar(blockSize).addScalar(blockSize / 2);
+                    if (newPos.y < blockSize / 2) newPos.y = blockSize / 2;
+                    const geometryFunction = geometryMap[buildMode];
+                    if (geometryFunction) {
+                        const newGeometry = geometryFunction();
+                        const newBlock = new THREE.Mesh(newGeometry, blockMaterial);
+                        newBlock.position.copy(newPos);
+                        newBlock.userData = { shape: buildMode };
+                        if (buildMode === 'cylinder' || buildMode === 'cone') {
+                            newBlock.userData.radialSegments = defaultRadialSegments;
+                        }
+                        scene.add(newBlock);
+                        blocks.push(newBlock);
+                    }
+                }
+            }
+        }
+
+        // 8. 변형 버튼 이벤트 리스너 (★ '저장' 버튼 수정 ★)
+        function getRotationAmount() {
+            let degrees = parseFloat(rotateAngleInput.value);
+            if (isNaN(degrees) || degrees === 0) degrees = 45; 
+            return degrees * (Math.PI / 180); 
+        }
+        rotateYBtn.addEventListener('click', () => {
+            const amount = getRotationAmount();
+            for (const obj of selectedObjects) {
+                obj.rotateY(amount);
+                obj.geometry.computeBoundingSphere();
+                obj.geometry.computeBoundingBox();
+            }
+        });
+        rotateXBtn.addEventListener('click', () => {
+            const amount = getRotationAmount();
+            for (const obj of selectedObjects) {
+                obj.rotateX(amount);
+                obj.geometry.computeBoundingSphere();
+                obj.geometry.computeBoundingBox();
+            }
+        });
+        rotateZBtn.addEventListener('click', () => {
+            const amount = getRotationAmount();
+            for (const obj of selectedObjects) {
+                obj.rotateZ(amount);
+                obj.geometry.computeBoundingSphere();
+                obj.geometry.computeBoundingBox();
+            }
+        });
+        function changeSegments(amount) {
+            const currentSelection = [...selectedObjects];
+            for (const obj of currentSelection) {
+                const data = obj.userData;
+                if (data.shape !== 'cylinder' && data.shape !== 'cone') continue; 
+                let currentSegments = data.radialSegments || defaultRadialSegments;
+                let newSegments = Math.max(3, currentSegments + amount); 
+                if (newSegments === currentSegments) continue;
+                data.radialSegments = newSegments;
+                obj.geometry.dispose();
+                if (data.shape === 'cylinder') {
+                    obj.geometry = new THREE.CylinderGeometry(blockSize / 2, blockSize / 2, blockSize, newSegments);
+                } else if (data.shape === 'cone') {
+                    obj.geometry = new THREE.ConeGeometry(blockSize / 2, blockSize, newSegments);
+                }
+                obj.geometry.computeBoundingSphere();
+                deselectObject(obj);
+                selectObject(obj);
+            }
+        }
+        segmentsPlusBtn.addEventListener('click', () => changeSegments(1));
+        segmentsMinusBtn.addEventListener('click', () => changeSegments(-1));
+        function moveSelection(x, y, z) {
+            for (const obj of selectedObjects) {
+                obj.position.x += x;
+                obj.position.y += y;
+                obj.position.z += z;
+            }
+        }
+        moveXMinusBtn.addEventListener('click', () => moveSelection(-moveAmount, 0, 0));
+        moveXPlusBtn.addEventListener('click', () => moveSelection(moveAmount, 0, 0));
+        moveYMinusBtn.addEventListener('click', () => moveSelection(0, -moveAmount, 0));
+        moveYPlusBtn.addEventListener('click', () => moveSelection(0, moveAmount, 0));
+        moveZMinusBtn.addEventListener('click', () => moveSelection(0, 0, -moveAmount));
+        moveZPlusBtn.addEventListener('click', () => moveSelection(0, 0, moveAmount));
+        colorInput.addEventListener('input', (e) => {
+            const newColor = new THREE.Color(e.target.value);
+            for (const obj of selectedObjects) {
+                if (obj.material === blockMaterial) {
+                    obj.material = blockMaterial.clone();
+                }
+                obj.material.map = woodTexture;
+                obj.material.color.set(newColor);
+            }
+        });
+        resetColorBtn.addEventListener('click', () => {
+             for (const obj of selectedObjects) {
+                if (obj.material !== blockMaterial) {
+                    obj.material.dispose();
+                }
+                obj.material = blockMaterial;
+            }
+        });
+        copyBtn.addEventListener('click', () => {
+            clipboard = [...selectedObjects];
+            if (clipboard.length > 0) console.log(clipboard.length + '개의 객체가 복사되었습니다.');
+        });
+        pasteBtn.addEventListener('click', () => {
+            if (clipboard.length === 0) return;
+            const pasteOffset = new THREE.Vector3(blockSize, 0, 0);
+            const newSelection = [];
+            for (const objToCopy of clipboard) {
+                const newGeom = objToCopy.geometry.clone();
+                const newMat = (objToCopy.material === blockMaterial) ? 
+                                blockMaterial : objToCopy.material.clone();
+                const newObj = new THREE.Mesh(newGeom, newMat);
+                newObj.position.copy(objToCopy.position).add(pasteOffset);
+                newObj.rotation.copy(objToCopy.rotation);
+                newObj.userData = JSON.parse(JSON.stringify(objToCopy.userData));
+                scene.add(newObj);
+                blocks.push(newObj);
+                newSelection.push(newObj);
+            }
+            clearSelection();
+            for (const obj of newSelection) selectObject(obj);
+            clipboard = newSelection;
+        });
+        
+        // ★ (★ 수정 ★) 저장 버튼 리스너
+        saveBtn.addEventListener('click', () => {
+            try {
+                const sceneData = [];
+                for (const obj of blocks) {
+                    const data = {
+                        shape: obj.userData.shape,
+                        radialSegments: obj.userData.radialSegments,
+                        position: obj.position,
+                        rotation: obj.rotation,
+                        color: obj.material.color.getHex(),
+                        isSharedMaterial: (obj.material === blockMaterial),
+                        map: (obj.material.map === woodTexture)
+                    };
+                    sceneData.push(data);
+                }
+                
+                const json = JSON.stringify(sceneData, null, 2);
+                const blob = new Blob([json], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'my-3d-scene.json';
+                
+                // 1. 링크를 DOM에 추가 (클릭 차단 방지)
+                document.body.appendChild(a);
+                // 2. 클릭
+                a.click();
+                
+                // 3. DOM에서 제거
+                document.body.removeChild(a);
+                
+                // 4. 다운로드 시작 시간을 주고 URL 해제 (100ms 지연)
+                setTimeout(() => URL.revokeObjectURL(url), 100); 
+
+            } catch (error) {
+                alert('장면 저장 중 오류가 발생했습니다: ' + error.message);
+            }
+        });
+
+        // '불러오기' 리스너 (v7.2와 동일)
+        fileInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            if (file.type !== 'application/json') {
+                alert('JSON 파일만 불러올 수 있습니다.');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const json = e.target.result;
+                    const sceneData = JSON.parse(json);
+                    reconstructScene(sceneData);
+                } catch (error) {
+                    alert('파일을 읽는 중 오류가 발생했습니다: ' + error.message);
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = null; 
+        });
+
+        // 씬 복원 함수 (v7.2와 동일)
+        function reconstructScene(sceneData) {
+            clearSelection();
+            for (const obj of blocks) {
+                scene.remove(obj);
+                obj.geometry.dispose();
+                if (obj.material !== blockMaterial) {
+                    obj.material.dispose();
+                }
+            }
+            blocks.length = 0;
+            for (const data of sceneData) {
+                let newGeometry;
+                const segments = data.radialSegments || defaultRadialSegments;
+                if (data.shape === 'cylinder') {
+                    newGeometry = new THREE.CylinderGeometry(blockSize / 2, blockSize / 2, blockSize, segments);
+                } else if (data.shape === 'cone') {
+                    newGeometry = new THREE.ConeGeometry(blockSize / 2, blockSize, segments);
+                } else {
+                    const geomFunc = geometryMap[data.shape];
+                    if (geomFunc) newGeometry = geomFunc();
+                    else continue;
+                }
+                let newMaterial;
+                if (data.isSharedMaterial) {
+                    newMaterial = blockMaterial;
+                } else {
+                    newMaterial = blockMaterial.clone();
+                    newMaterial.color.setHex(data.color);
+                    if (!data.map) newMaterial.map = null;
+                }
+                const newObj = new THREE.Mesh(newGeometry, newMaterial);
+                newObj.position.set(data.position.x, data.position.y, data.position.z);
+                newObj.rotation.set(data.rotation._x, data.rotation._y, data.rotation._z, data.rotation._order);
+                newObj.userData = { shape: data.shape, radialSegments: data.radialSegments };
+                scene.add(newObj);
+                blocks.push(newObj);
+            }
+            alert(sceneData.length + '개의 객체를 성공적으로 불러왔습니다.');
+        }
+
+
+        // 9. 키보드 단축키 (v7.2와 동일)
+        window.addEventListener('keydown', (event) => {
+            if (event.target.tagName === 'INPUT') return; 
+            if (event.ctrlKey && (event.key === 'c' || event.key === 'C')) {
+                event.preventDefault(); copyBtn.click(); return;
+            }
+            if (event.ctrlKey && (event.key === 'v' || event.key === 'V')) {
+                event.preventDefault(); pasteBtn.click(); return;
+            }
+            if (event.key === 'b' || event.key === 'B') buildCubeBtn.click();
+            else if (event.key === 's' || event.key === 'S') buildSphereBtn.click();
+            else if (event.key === 'c' || event.key === 'C') buildCylinderBtn.click();
+            else if (event.key === 'o' || event.key === 'O') buildConeBtn.click();
+            else if (event.key === 't' || event.key === 'T') buildTorusBtn.click();
+            else if (event.key === 'h' || event.key === 'H') buildOctaBtn.click();
+            else if (event.key === 'x' || event.key === 'X') selectBtn.click();
+            else if (event.key === 'd' || event.key === 'D') deleteBtn.click();
+            else if (event.key === 'r' || event.key === 'R') {
+                if (event.shiftKey) rotateXBtn.click();
+                else if (event.ctrlKey) rotateZBtn.click();
+                else rotateYBtn.click();
+            }
+            else if (event.key === 'w' || event.key === 'W') segmentsPlusBtn.click();
+            else if (event.key === 'q' || event.key === 'Q') segmentsMinusBtn.click();
+            else if (event.key === 'ArrowRight') moveXPlusBtn.click();
+            else if (event.key === 'ArrowLeft') moveXMinusBtn.click();
+            else if (event.key === 'ArrowUp') moveZMinusBtn.click();
+            else if (event.key === 'ArrowDown') moveZPlusBtn.click();
+            else if (event.key === 'PageUp') moveYPlusBtn.click();
+            else if (event.key === 'PageDown') moveYMinusBtn.click();
+            else if (event.key === 'u' || event.key === 'U') toggleBuildUiBtn.click();
+            else if (event.key === 'i' || event.key === 'I') toggleTransformUiBtn.click();
+            else if (event.key === 'Escape') {
+                clearSelection();
+            }
+        });
+
+        // 10. 창 크기 조절 (v7.2와 동일)
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // 11. 시작 알림창 (v7.2와 동일)
+        window.onload = function() {
+            const message = "=== 3D 쌓기나무 (v7.3) ===\n\n" + // ★ 변경 ★
+                "■ 도형 쌓기: B, S, C, O, T, H 키\n" +
+                "■ 블록 지우기: D키\n" +
+                "■ 파일: 저장 및 불러오기 버튼 사용\n\n" +
+                "=== 선택 모드 (X키) ===\n" +
+                "■ 단일 선택: 객체 클릭\n" +
+                "■ 다중 선택: Shift + 클릭 (추가/제거)\n" +
+                "■ 선택 해제: Esc 키 (또는 빈 공간 클릭)\n\n" +
+                "=== 선택 객체 조작 ===\n" +
+                "■ 복사: Ctrl + C\n" +
+                "■ 붙여넣기: Ctrl + V\n" +
+                "■ 이동: ← → ↑ ↓ (X/Z축), PageUp/Down (Y축)\n" +
+                "■ 회전: [각도 입력] 후 R, Shift+R, Ctrl+R 키\n" +
+                "■ N각형 변경: W / Q 키\n\n" +
+                "=== UI 조작 ===\n" +
+                "■ 왼쪽 UI (빌드): U키\n" +
+                "■ 오른쪽 UI (변형): I키\n\n" +
+                "=== 카메라 조작 ===\n" +
+                "■ 회전: 왼쪽 드래그\n" +
+                "■ 이동: 오른쪽 드래그\n" +
+                "■ 줌: 마우스 휠";
+            alert(message);
+        };
+
+        // 12. 애니메이션 루프 (v7.2와 동일)
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update(); 
+            for (const helper of selectionHelpers.values()) {
+                helper.update();
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
